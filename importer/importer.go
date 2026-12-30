@@ -15,13 +15,17 @@ import (
 )
 const protocolName = "sylve+backup"
 func init() { if err := integration.RegisterImporter(protocolName, 0, NewSylveImporter); err != nil { panic(err) } }
-type SylveImporter struct { cfg *sylve.Config; r runner.Runner }
+type SylveImporter struct { cfg *sylve.Config; r runner.Runner; label string }
 func NewSylveImporter(ctx context.Context, opts *integration.Options, name string, config map[string]string) (integration.Importer, error) {
  cfg, err := sylve.ParseConfig(config); if err != nil { return nil, err }
  r, err := sylve.NewRunner(cfg); if err != nil { return nil, err }
- return &SylveImporter{cfg: cfg, r: r}, nil
+ label := ""
+ if cfg.Guest != "" {
+  if g, gerr := sylve.ResolveGuest(ctx, r, cfg); gerr == nil { label = sylve.GuestLabel(g) }
+ }
+ return &SylveImporter{cfg: cfg, r: r, label: label}, nil
 }
-func (s *SylveImporter) Origin() string { return s.cfg.Origin() }
+func (s *SylveImporter) Origin() string { if s.label != "" { return s.label }; return s.cfg.Origin() }
 func (s *SylveImporter) Type() string { return protocolName }
 func (s *SylveImporter) Root() string { return "/" }
 func (s *SylveImporter) Flags() location.Flags { return location.FLAG_STREAM }

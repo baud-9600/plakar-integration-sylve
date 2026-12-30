@@ -18,8 +18,8 @@ from gillesdubois/plakar-integration-proxmox (ISC).
 go build -o sylveImporter ./plugin/importer
 go build -o sylveExporter ./plugin/exporter
 go build -o sylveInventory ./plugin/inventory
-plakar pkg create ./manifest.yaml v0.1.4
-plakar pkg add -allow-unsigned ./sylve_v0.1.4_<os>_<arch>.ptar
+plakar pkg create ./manifest.yaml v0.1.5
+plakar pkg add -allow-unsigned ./sylve_v0.1.5_<os>_<arch>.ptar
 ```
 
 ## Usage

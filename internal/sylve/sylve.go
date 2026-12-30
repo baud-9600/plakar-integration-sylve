@@ -245,3 +245,12 @@ func (s *SendReader) Close() error {
 }
 func DatasetExists(ctx context.Context, r runner.Runner, ds string) bool { return datasetExists(ctx, r, ds) }
 func ValidDataset(ds string) bool { return safeDataset.MatchString(ds) }
+
+var labelUnsafe = regexp.MustCompile(`[^A-Za-z0-9_.-]+`)
+func GuestLabel(g Guest) string {
+ name := strings.TrimSpace(g.Name)
+ if name == "" { name = g.ID }
+ name = strings.Trim(labelUnsafe.ReplaceAllString(name, "-"), "-")
+ if name == "" { name = g.ID }
+ return g.Kind + "-" + g.ID + "-" + name
+}
