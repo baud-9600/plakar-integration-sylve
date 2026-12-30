@@ -3,40 +3,96 @@
 [![build](https://github.com/baud-9600/plakar-integration-sylve/actions/workflows/build.yml/badge.svg)](https://github.com/baud-9600/plakar-integration-sylve/actions/workflows/build.yml)
 [![Open Weights Endorsed](https://kongeskog.github.io/boycott-claude/badges/open-weights-endorsed.svg)](https://kongeskog.github.io/boycott-claude/) [![Built Without Claude](https://kongeskog.github.io/boycott-claude/badges/no-claude.svg)](https://kongeskog.github.io/boycott-claude/)
 
-Plakar connector for Sylve guests on FreeBSD ZFS hosts. Backs up a jail or
-VM with a recursive ZFS snapshot, streams `zfs send -R` into Plakar, and
-removes the temporary snapshot. Restore pipes the stream into `zfs receive -F`.
+Plakar connector for Sylve guests on FreeBSD ZFS hosts. Backs up a jail or VM
+with a recursive ZFS snapshot, streams `zfs send -R` into Plakar, and removes
+the temporary snapshot. Restore streams the saved `zfs send` data into
+`zfs receive -F`.
 
 Modelled on the Plakar Proxmox integration; the SSH/local runner is adapted
 from gillesdubois/plakar-integration-proxmox (ISC).
 
-## Usage
+## Install
 
 ```sh
 go build -o sylveImporter ./plugin/importer
 go build -o sylveExporter ./plugin/exporter
-plakar pkg create ./manifest.yaml v0.1.1
-plakar pkg add -allow-unsigned ./sylve_v0.1.1_freebsd_amd64.ptar
+plakar pkg create ./manifest.yaml v0.1.2
+plakar pkg add -allow-unsigned ./sylve_v0.1.2_freebsd_amd64.ptar
+```
 
-plakar source add sylve sylve+backup://10.10.10.99 \
+## Usage
+
+```sh
+plakar source add sylve sylve+backup://srv01.asdfghasdfgh.de \
     mode=remote conn_method=identity conn_username=root \
     conn_identity_file=/usr/local/etc/plakar/id_ed25519
 
 # one jail or VM per snapshot
-plakar at /backup/plakar backup -o guest=152 -o kind=jail @sylve
-plakar at /backup/plakar backup -o guest=131 -o kind=vm -o pool=vmpool @sylve
-plakar at /backup/plakar restore -to @sylve-restore <snapshot-id>
+plakar at /backup backup -o guest=152 -o kind=jail @sylve
+plakar at /backup backup -o guest=112 -o kind=vm @sylve
+plakar at /backup backup -o guest=131 -o kind=vm -o pool=vmpool @sylve
+
+plakar destination add sylve-restore sylve+backup://srv01.asdfghasdfgh.de \
+    mode=remote conn_method=identity conn_username=root \
+    conn_identity_file=/usr/local/etc/plakar/id_ed25519
+plakar at /backup restore -to @sylve-restore <snapshot-id>
 ```
+
+`-o guest=<id>` is required. `-o kind=jail|vm` defaults to `auto`, which
+tries jail datasets (`rpool/sylve/jails/<id>`, `vmpool/sylve/jails/<id>`)
+then VM datasets (`rpool/sylve/virtual-machines/<id>`,
+`vmpool/sylve/virtual-machines/<id>`). Use `-o pool=<pool>` when the same
+VM id exists in multiple pools, or to select one explicitly.
 
 Restore refuses to overwrite an existing dataset unless
 `-o force_restore=true` is passed; that destroys the target recursively.
 `-o target=<dataset>` overrides the destination dataset name.
 
+## Configuration
+
+| Option | Required | Description |
+|---|---|---|
+| `location` | yes | Sylve host, e.g. `sylve+backup://srv01.asdfghasdfgh.de` |
+| `mode` | yes | `local` or `remote`; remote runs `zfs` over SSH |
+| `conn_method` | remote | `identity` or `password` |
+| `conn_username` | remote | SSH user |
+| `conn_identity_file` | identity | Private key path |
+| `conn_identity_key` | identity | Private key content |
+| `conn_password` | password | SSH password |
+| `guest` | backup | Guest id (jail or VM) |
+| `kind` | no | `auto`, `jail`, or `vm`; default `auto` |
+| `pool` | no | ZFS pool when VM id is ambiguous or explicit |
+| `target` | restore | Destination dataset instead of the recorded dataset |
+| `force_restore` | restore | Destroy and replace an existing target dataset |
+| `ssh_retry_count` | no | SSH connection retries, default `3` |
+| `ssh_retry_delay` | no | Delay between retries, default `2s` |
+
+## Snapshot layout
+
+```
+/manifest.json   guest kind, id, name, dataset and snapshot metadata
+/dataset.zfs     full `zfs send -R` stream
+```
+
 ## Status
 
-- Backup verified on FreeBSD 15.2 with Plakar 1.1.7 on jail 120: 25 MiB
-  snapshot, 11 MiB stored, 12 seconds.
-- Restore was not verified on a live guest.
+Tested on 2026-12-30 on srv01, FreeBSD 15.2-STABLE, Plakar 1.1.7, plugin
+v0.1.2:
+
+- Jail 120 (`alpine`): `kind=auto` selected jail; 25 MiB snapshot, 11 MiB
+  stored, about 12 seconds. Manifest recorded `kind=jail`, dataset
+  `rpool/sylve/jails/120`.
+- VM 112 (`pbx`): both `kind=vm` and `kind=auto` selected VM; about 1 MiB
+  snapshot, 1.5-2.6 MiB stored, 8-11 seconds. Manifest recorded `kind=vm`,
+  dataset `rpool/sylve/virtual-machines/112`.
+- Temporary `plakar-*` ZFS snapshots were removed after each backup.
+- Wrong-kind requests fail, and duplicate VM ids across pools report
+  `exists in multiple pools; set pool=`.
+- Restore refusal for existing jail and VM datasets was verified.
+- Restore order bug fixed in v0.1.2: `dataset.zfs` may arrive before
+  `manifest.json`, so the exporter buffers the stream to a temporary file
+  until the manifest is read. Restoring into a new live dataset was not
+  verified on a production guest.
 - Full `zfs send -R` streams; cross-snapshot deduplication is not guaranteed.
 - No inventory connector yet.
 
