@@ -1,7 +1,7 @@
 name: sylve
 display_name: Sylve
-description: Backup and restore Sylve jails and VMs using ZFS snapshots and send streams.
-homepage: https://github.com/mk/plakar-integration-sylve
+description: Backup, restore and inventory Sylve jails and VMs using ZFS snapshots and send streams.
+homepage: https://github.com/baud-9600/plakar-integration-sylve
 license: ISC
 api_version: v1.1.0
 tier: third-party
@@ -15,4 +15,9 @@ connectors:
   executable: sylveExporter
   protocols: [sylve+backup]
   validator: ./exporter/schema.json
+  class: hypervisor
+- type: inventory
+  executable: sylveInventory
+  protocols: [sylve-inventory]
+  validator: ./inventory/schema.json
   class: hypervisor

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plakar Sylve Inventory Connector Config",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "location",
+    "mode"
+  ],
+  "properties": {
+    "location": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["local", "remote"]
+    },
+    "conn_method": {
+      "type": "string",
+      "enum": ["password", "identity"]
+    },
+    "conn_username": {
+      "type": "string",
+      "minLength": 1
+    },
+    "conn_password": {
+      "type": "string",
+      "minLength": 1
+    },
+    "conn_identity_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "conn_identity_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ssh_retry_count": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 3
+    },
+    "ssh_retry_delay": {
+      "type": "string",
+      "default": "2s"
+    }
+  }
+}

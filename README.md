@@ -6,7 +6,8 @@
 Plakar connector for Sylve guests on FreeBSD ZFS hosts. Backs up a jail or VM
 with a recursive ZFS snapshot, streams `zfs send -R` into Plakar, and removes
 the temporary snapshot. Restore streams the saved `zfs send` data into
-`zfs receive -F`.
+`zfs receive -F`. An inventory connector lists jails and VMs for Plakar
+Control Plane.
 
 Modelled on the Plakar Proxmox integration; the SSH/local runner is adapted
 from gillesdubois/plakar-integration-proxmox (ISC).
@@ -16,8 +17,9 @@ from gillesdubois/plakar-integration-proxmox (ISC).
 ```sh
 go build -o sylveImporter ./plugin/importer
 go build -o sylveExporter ./plugin/exporter
-plakar pkg create ./manifest.yaml v0.1.2
-plakar pkg add -allow-unsigned ./sylve_v0.1.2_freebsd_amd64.ptar
+go build -o sylveInventory ./plugin/inventory
+plakar pkg create ./manifest.yaml v0.1.3
+plakar pkg add -allow-unsigned ./sylve_v0.1.3_freebsd_amd64.ptar
 ```
 
 ## Usage
@@ -48,6 +50,24 @@ Restore refuses to overwrite an existing dataset unless
 `-o force_restore=true` is passed; that destroys the target recursively.
 `-o target=<dataset>` overrides the destination dataset name.
 
+## Inventory
+
+The `sylve-inventory` connector is for Plakar Control Plane. It accepts the
+same connection options as the importer (`location`, `mode`, `conn_*`,
+`ssh_retry_*`) and walks the `rpool` and `vmpool` jail/VM datasets, reading
+each guest's `.sylve/jail.json` or `.sylve/vm.json`.
+
+Each entry has:
+
+- URN: `urn:sylve:<host>:<kind>:<pool>:<id>`
+- Resource: `sylve:jail` or `sylve:vm`
+- Tags: `pool=<pool>`, `type=<kind>`
+- Endpoint attributes: `guest`, `kind`, `pool` (importer options)
+- Details: raw guest JSON configuration
+
+The same guest id in different pools is listed as separate entries with
+distinct URNs.
+
 ## Configuration
 
 | Option | Required | Description |
@@ -77,7 +97,7 @@ Restore refuses to overwrite an existing dataset unless
 ## Status
 
 Tested on 2026-12-30 on srv01, FreeBSD 15.2-STABLE, Plakar 1.1.7, plugin
-v0.1.2:
+v0.1.3:
 
 - Jail 120 (`alpine`): `kind=auto` selected jail; 25 MiB snapshot, 11 MiB
   stored, about 12 seconds. Manifest recorded `kind=jail`, dataset
@@ -93,8 +113,10 @@ v0.1.2:
   `manifest.json`, so the exporter buffers the stream to a temporary file
   until the manifest is read. Restoring into a new live dataset was not
   verified on a production guest.
+- Inventory tested in both `mode=local` and `mode=remote`: 53 entries
+  (38 jails, 15 VMs), including separate entries for VM 140 in `rpool` and
+  `vmpool`.
 - Full `zfs send -R` streams; cross-snapshot deduplication is not guaranteed.
-- No inventory connector yet.
 
 ## License
 
