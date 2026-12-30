@@ -49,7 +49,7 @@ func ParseConfig(m map[string]string) (*Config, error) {
  if c.Location == "" { return nil, fmt.Errorf("missing location") }
  if c.Mode != "local" && c.Mode != "remote" { return nil, fmt.Errorf("invalid mode %q", c.Mode) }
  if c.Kind == "" { c.Kind = "auto" }
- if c.Kind != "auto" && c.Kind != "jail" && c.Kind != "vm" { return nil, fmt.Errorf("invalid kind %q", c.Kind) }
+ if c.Kind != "auto" && c.Kind != "jail" && c.Kind != "vm" && c.Kind != "container" { return nil, fmt.Errorf("invalid kind %q", c.Kind) }
  if v, ok := m["force_restore"]; ok {
   switch strings.ToLower(strings.TrimSpace(v)) {
   case "true", "1", "yes": c.ForceRestore = true
@@ -131,6 +131,23 @@ func ResolveGuest(ctx context.Context, r runner.Runner, cfg *Config) (Guest, err
   ds := found[0]
   return Guest{Kind: "vm", ID: id, Name: guestName(ctx, r, ds, id), Dataset: ds}, true, nil
  }
+ tryContainer := func() (Guest, bool, error) {
+  var found []string
+  if cfg.Pool != "" {
+   if !safeName.MatchString(cfg.Pool) { return Guest{}, false, fmt.Errorf("invalid pool %q", cfg.Pool) }
+   ds := cfg.Pool + "/sylve/containers/" + id
+   if datasetExists(ctx, r, ds) { found = append(found, ds) }
+  } else {
+   for _, pool := range []string{"rpool", "vmpool"} {
+    ds := pool + "/sylve/containers/" + id
+    if datasetExists(ctx, r, ds) { found = append(found, ds) }
+   }
+  }
+  if len(found) == 0 { return Guest{}, false, nil }
+  if len(found) > 1 { return Guest{}, false, fmt.Errorf("container id %s exists in multiple pools (%s); set pool=", id, strings.Join(found, ", ")) }
+  ds := found[0]
+  return Guest{Kind: "container", ID: id, Name: guestName(ctx, r, ds, id), Dataset: ds}, true, nil
+ }
  switch kind {
  case "jail":
   if g, ok := tryJail(); ok { return g, nil }
@@ -140,12 +157,20 @@ func ResolveGuest(ctx context.Context, r runner.Runner, cfg *Config) (Guest, err
   if err != nil { return Guest{}, err }
   if !ok { return Guest{}, fmt.Errorf("VM %s not found", id) }
   return g, nil
+ case "container":
+  g, ok, err := tryContainer()
+  if err != nil { return Guest{}, err }
+  if !ok { return Guest{}, fmt.Errorf("container %s not found", id) }
+  return g, nil
  case "auto":
   if g, ok := tryJail(); ok { return g, nil }
   g, ok, err := tryVM()
   if err != nil { return Guest{}, err }
   if ok { return g, nil }
-  return Guest{}, fmt.Errorf("guest %s not found as jail or VM", id)
+  g, ok, err = tryContainer()
+  if err != nil { return Guest{}, err }
+  if ok { return g, nil }
+  return Guest{}, fmt.Errorf("guest %s not found as jail, VM or container", id)
  }
  return Guest{}, fmt.Errorf("unsupported kind %q", kind)
 }
@@ -154,7 +179,7 @@ func guestName(ctx context.Context, r runner.Runner, ds, fallback string) string
  if err != nil { return fallback }
  mp := strings.TrimSpace(stdout)
  if mp == "" || mp == "-" || mp == "none" || !strings.HasPrefix(mp, "/") { return fallback }
- for _, file := range []string{"/.sylve/jail.json", "/.sylve/vm.json"} {
+ for _, file := range []string{"/.sylve/jail.json", "/.sylve/vm.json", "/.sylve/container.json"} {
   rc, err := r.Open(ctx, mp+file)
   if err != nil { continue }
   data, err := io.ReadAll(io.LimitReader(rc, 1<<20))
@@ -162,12 +187,19 @@ func guestName(ctx context.Context, r runner.Runner, ds, fallback string) string
   if err != nil { continue }
   var m map[string]any
   if json.Unmarshal(data, &m) == nil {
-   for _, k := range []string{"name", "hostname"} {
-    if v, ok := m[k].(string); ok && strings.TrimSpace(v) != "" { return v }
+   if kindName := nameFromMap(m); kindName != "" { return kindName }
+   if sub, ok := m["container"].(map[string]any); ok {
+    if kindName := nameFromMap(sub); kindName != "" { return kindName }
    }
   }
  }
  return fallback
+}
+func nameFromMap(m map[string]any) string {
+ for _, k := range []string{"name", "hostname"} {
+  if v, ok := m[k].(string); ok && strings.TrimSpace(v) != "" { return strings.TrimSpace(v) }
+ }
+ return ""
 }
 func SnapshotName() string { return "plakar-" + time.Now().UTC().Format("20060102T150405.000000000") }
 func CreateSnapshot(ctx context.Context, r runner.Runner, ds, snap string) error {

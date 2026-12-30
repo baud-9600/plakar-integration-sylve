@@ -51,7 +51,8 @@
       "enum": [
         "auto",
         "jail",
-        "vm"
+        "vm",
+        "container"
       ],
       "default": "auto"
     },

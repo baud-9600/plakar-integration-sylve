@@ -1,6 +1,6 @@
 name: sylve
 display_name: Sylve
-description: Backup, restore and inventory Sylve jails and VMs using ZFS snapshots and send streams.
+description: Backup, restore and inventory Sylve jails, VMs and containers using ZFS snapshots and send streams.
 homepage: https://github.com/baud-9600/plakar-integration-sylve
 license: ISC
 api_version: v1.1.0

@@ -82,7 +82,7 @@ func (inv *SylveInventory) List(ctx context.Context, entries chan<- *integration
 
 func (inv *SylveInventory) listGuests(ctx context.Context) ([]guest, error) {
  pools := []string{"rpool", "vmpool"}
- kinds := []struct{ kind, suffix string }{{"jail", "sylve/jails"}, {"vm", "sylve/virtual-machines"}}
+ kinds := []struct{ kind, suffix string }{{"jail", "sylve/jails"}, {"vm", "sylve/virtual-machines"}, {"container", "sylve/containers"}}
  var guests []guest
  for _, kind := range kinds {
   for _, pool := range pools {
@@ -129,6 +129,7 @@ func isNumericID(s string) bool {
 func readGuestConfig(ctx context.Context, r runner.Runner, mountpoint, kind, fallback string) (string, []byte) {
  file := ".sylve/jail.json"
  if kind == "vm" { file = ".sylve/vm.json" }
+ if kind == "container" { file = ".sylve/container.json" }
  rc, err := r.Open(ctx, path.Join(mountpoint, file))
  if err != nil { return fallback, nil }
  data, err := io.ReadAll(io.LimitReader(rc, 1<<20))
@@ -137,9 +138,17 @@ func readGuestConfig(ctx context.Context, r runner.Runner, mountpoint, kind, fal
  name := fallback
  var m map[string]any
  if json.Unmarshal(data, &m) == nil {
-  for _, k := range []string{"name", "hostname"} {
-   if v, ok := m[k].(string); ok && strings.TrimSpace(v) != "" { name = strings.TrimSpace(v); break }
+  name = nameFromMap(m)
+  if name == "" {
+   if sub, ok := m["container"].(map[string]any); ok { name = nameFromMap(sub) }
   }
+  if name == "" { name = fallback }
  }
  return name, data
+}
+func nameFromMap(m map[string]any) string {
+ for _, k := range []string{"name", "hostname"} {
+  if v, ok := m[k].(string); ok && strings.TrimSpace(v) != "" { return strings.TrimSpace(v) }
+ }
+ return ""
 }
