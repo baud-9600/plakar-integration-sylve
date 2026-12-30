@@ -81,7 +81,7 @@ skipped.
 | Option | Required | Description |
 |---|---|---|
 | `location` | yes | Sylve host, e.g. `sylve+backup://srv01.asdfghasdfgh.de` |
-| `mode` | yes | `local` or `remote`; remote runs `zfs` over SSH |
+| `mode` | yes | `local` or `remote`; remote runs `zfs` over SSH; `local` requires root |
 | `conn_method` | remote | `identity` or `password` |
 | `conn_username` | remote | SSH user |
 | `conn_identity_file` | identity | Private key path |
@@ -121,12 +121,15 @@ v0.1.4:
   `manifest.json`, so the exporter buffers the stream to a temporary file
   until the manifest is read. Restoring into a new live dataset was not
   verified on a production guest.
-- Inventory tested in both `mode=local` and `mode=remote`: 53 entries
-  (38 jails, 15 VMs), including separate entries for VM 140 in `rpool` and
-  `vmpool`.
-- Container resolution and inventory listing covered by unit tests with
-  `.sylve/container.json` metadata; no live container dataset existed on
-  srv01 during the test, so live container backup/restore is not yet verified.
+- Container 159 (`test`): both `kind=container` and `kind=auto` selected
+  container; 52 KiB snapshot, 1.5-1.7 MiB stored, 2.4-2.8 seconds. Manifest
+  recorded `kind=container`, dataset `rpool/sylve/containers/159`; temporary
+  ZFS snapshot removed; restore refusal for the existing dataset verified.
+- Inventory tested in both `mode=local` and `mode=remote`: 54 entries
+  (38 jails, 15 VMs, 1 container). Remote mode resolved container 159 as
+  `test`; duplicate VM 140 appears separately for `rpool` and `vmpool`.
+- Unit tests cover container resolution, auto-detection, metadata naming and
+  inventory listing.
 - Full `zfs send -R` streams; cross-snapshot deduplication is not guaranteed.
 
 ## License
