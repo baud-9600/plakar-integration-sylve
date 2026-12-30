@@ -19,35 +19,33 @@ go build -o sylveImporter ./plugin/importer
 go build -o sylveExporter ./plugin/exporter
 go build -o sylveInventory ./plugin/inventory
 plakar pkg create ./manifest.yaml v0.1.4
-plakar pkg add -allow-unsigned ./sylve_v0.1.4_freebsd_amd64.ptar
+plakar pkg add -allow-unsigned ./sylve_v0.1.4_<os>_<arch>.ptar
 ```
 
 ## Usage
 
 ```sh
-plakar source add sylve sylve+backup://srv01.asdfghasdfgh.de \
+plakar source add sylve sylve+backup://sylve.example.org \
     mode=remote conn_method=identity conn_username=root \
-    conn_identity_file=/usr/local/etc/plakar/id_ed25519
+    conn_identity_file=/path/to/key
 
 # one jail, VM or container per snapshot
-plakar at /backup backup -o guest=152 -o kind=jail @sylve
-plakar at /backup backup -o guest=112 -o kind=vm @sylve
-plakar at /backup backup -o guest=7 -o kind=container @sylve
-plakar at /backup backup -o guest=131 -o kind=vm -o pool=vmpool @sylve
+plakar at /var/backups/plakar backup -o guest=<id> -o kind=jail @sylve
+plakar at /var/backups/plakar backup -o guest=<id> -o kind=vm @sylve
+plakar at /var/backups/plakar backup -o guest=<id> -o kind=container @sylve
+plakar at /var/backups/plakar backup -o guest=<id> -o kind=vm -o pool=<pool> @sylve
 
-plakar destination add sylve-restore sylve+backup://srv01.asdfghasdfgh.de \
+plakar destination add sylve-restore sylve+backup://sylve.example.org \
     mode=remote conn_method=identity conn_username=root \
-    conn_identity_file=/usr/local/etc/plakar/id_ed25519
-plakar at /backup restore -to @sylve-restore <snapshot-id>
+    conn_identity_file=/path/to/key
+plakar at /var/backups/plakar restore -to @sylve-restore <snapshot-id>
 ```
 
 `-o guest=<id>` is required. `-o kind=jail|vm|container` defaults to
-`auto`, which tries jail datasets (`rpool/sylve/jails/<id>`,
-`vmpool/sylve/jails/<id>`), VM datasets
-(`rpool/sylve/virtual-machines/<id>`, `vmpool/sylve/virtual-machines/<id>`)
-then container datasets (`rpool/sylve/containers/<id>`,
-`vmpool/sylve/containers/<id>`). Use `-o pool=<pool>` to select a pool
-explicitly or when an id exists in multiple pools.
+`auto`, which searches the supported datasets for a jail, VM and container
+matching the id. Use `-o pool=<pool>` to select a pool explicitly or when an
+id exists in multiple pools. `mode=local` requires Plakar to run as root;
+`mode=remote` runs `zfs` commands over SSH.
 
 Restore refuses to overwrite an existing dataset unless
 `-o force_restore=true` is passed; that destroys the target recursively.
@@ -60,8 +58,8 @@ dataset mounts attached to a container are not included.
 
 The `sylve-inventory` connector is for Plakar Control Plane. It accepts the
 same connection options as the importer (`location`, `mode`, `conn_*`,
-`ssh_retry_*`) and walks the `rpool` and `vmpool` jail, VM and container
-datasets, reading each guest's `.sylve/jail.json`, `.sylve/vm.json` or
+`ssh_retry_*`) and walks the pool's jail, VM and container datasets, reading
+each guest's `.sylve/jail.json`, `.sylve/vm.json` or
 `.sylve/container.json`.
 
 Each entry has:
@@ -72,16 +70,15 @@ Each entry has:
 - Endpoint attributes: `guest`, `kind`, `pool` (importer options)
 - Details: raw guest JSON configuration
 
-The same guest id in different pools is listed as separate entries with
-distinct URNs. Non-numeric datasets such as `sylve/containers/images` are
-skipped.
+Non-numeric datasets such as image datasets are skipped. The same guest id in
+different pools is listed as separate entries with distinct URNs.
 
 ## Configuration
 
 | Option | Required | Description |
 |---|---|---|
-| `location` | yes | Sylve host, e.g. `sylve+backup://srv01.asdfghasdfgh.de` |
-| `mode` | yes | `local` or `remote`; remote runs `zfs` over SSH; `local` requires root |
+| `location` | yes | Sylve host, e.g. `sylve+backup://sylve.example.org` |
+| `mode` | yes | `local` or `remote`; remote runs `zfs` over SSH |
 | `conn_method` | remote | `identity` or `password` |
 | `conn_username` | remote | SSH user |
 | `conn_identity_file` | identity | Private key path |
@@ -102,35 +99,12 @@ skipped.
 /dataset.zfs     full `zfs send -R` stream
 ```
 
-## Status
+## Notes
 
-Tested on 2026-12-30 on srv01, FreeBSD 15.2-STABLE, Plakar 1.1.7, plugin
-v0.1.4:
-
-- Jail 120 (`alpine`): `kind=auto` selected jail; 25 MiB snapshot, 11 MiB
-  stored, about 12 seconds. Manifest recorded `kind=jail`, dataset
-  `rpool/sylve/jails/120`.
-- VM 112 (`pbx`): both `kind=vm` and `kind=auto` selected VM; about 1 MiB
-  snapshot, 1.5-2.6 MiB stored, 8-11 seconds. Manifest recorded `kind=vm`,
-  dataset `rpool/sylve/virtual-machines/112`.
-- Temporary `plakar-*` ZFS snapshots were removed after each backup.
-- Wrong-kind requests fail, and duplicate VM ids across pools report
-  `exists in multiple pools; set pool=`.
-- Restore refusal for existing jail and VM datasets was verified.
-- Restore order bug fixed in v0.1.2: `dataset.zfs` may arrive before
-  `manifest.json`, so the exporter buffers the stream to a temporary file
-  until the manifest is read. Restoring into a new live dataset was not
-  verified on a production guest.
-- Container 159 (`test`): both `kind=container` and `kind=auto` selected
-  container; 52 KiB snapshot, 1.5-1.7 MiB stored, 2.4-2.8 seconds. Manifest
-  recorded `kind=container`, dataset `rpool/sylve/containers/159`; temporary
-  ZFS snapshot removed; restore refusal for the existing dataset verified.
-- Inventory tested in both `mode=local` and `mode=remote`: 54 entries
-  (38 jails, 15 VMs, 1 container). Remote mode resolved container 159 as
-  `test`; duplicate VM 140 appears separately for `rpool` and `vmpool`.
-- Unit tests cover container resolution, auto-detection, metadata naming and
-  inventory listing.
-- Full `zfs send -R` streams; cross-snapshot deduplication is not guaranteed.
+- Full `zfs send -R` streams are stored; cross-snapshot deduplication is not
+  guaranteed.
+- The exporter buffers `dataset.zfs` until `manifest.json` is read, so
+  restore does not depend on record order.
 
 ## License
 
