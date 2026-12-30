@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pkg/sftp"
 	"github.com/skeema/knownhosts"
 	"golang.org/x/crypto/ssh"
 )
@@ -409,6 +410,12 @@ func (r *SSH) DialUnix(socketPath string) (net.Conn, error) {
 		return err
 	})
 	return conn, err
+}
+
+func (r *SSH) SFTP() (*sftp.Client, error) {
+ client := r.currentClient()
+ if client == nil { return nil, fmt.Errorf("ssh not connected") }
+ return sftp.NewClient(client)
 }
 
 func (r *SSH) Close() error {

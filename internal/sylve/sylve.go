@@ -21,6 +21,7 @@ type Config struct {
  ConnIdentityKey string
  Guest string
  Kind string
+ Format string
  Pool string
  ForceRestore bool
  Target string
@@ -41,6 +42,7 @@ func ParseConfig(m map[string]string) (*Config, error) {
   ConnIdentityKey: m["conn_identity_key"],
   Guest: strings.TrimSpace(m["guest"]),
   Kind: strings.ToLower(strings.TrimSpace(m["kind"])),
+  Format: strings.ToLower(strings.TrimSpace(m["format"])),
   Pool: strings.TrimSpace(m["pool"]),
   Target: strings.TrimSpace(m["target"]),
   RetryCount: 3,
@@ -50,6 +52,8 @@ func ParseConfig(m map[string]string) (*Config, error) {
  if c.Mode != "local" && c.Mode != "remote" { return nil, fmt.Errorf("invalid mode %q", c.Mode) }
  if c.Kind == "" { c.Kind = "auto" }
  if c.Kind != "auto" && c.Kind != "jail" && c.Kind != "vm" && c.Kind != "container" { return nil, fmt.Errorf("invalid kind %q", c.Kind) }
+ if c.Format == "" { c.Format = "files" }
+ if c.Format != "files" && c.Format != "dataset" { return nil, fmt.Errorf("invalid format %q", c.Format) }
  if v, ok := m["force_restore"]; ok {
   switch strings.ToLower(strings.TrimSpace(v)) {
   case "true", "1", "yes": c.ForceRestore = true
@@ -90,6 +94,7 @@ type Manifest struct {
  Dataset string `json:"dataset"`
  Snapshot string `json:"snapshot"`
  Created string `json:"created"`
+ Mode string `json:"mode,omitempty"`
 }
 var safeName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 var safeDataset = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)

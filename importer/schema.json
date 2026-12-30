@@ -60,6 +60,11 @@
       "type": "string",
       "minLength": 1
     },
+    "format": {
+      "type": "string",
+      "enum": ["files", "dataset"],
+      "description": "Backup layout for jails and containers: files (browseable file hierarchy, default) or dataset (zfs send stream)"
+    },
     "ssh_retry_count": {
       "type": "integer",
       "minimum": 0,

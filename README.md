@@ -18,8 +18,8 @@ from gillesdubois/plakar-integration-proxmox (ISC).
 go build -o sylveImporter ./plugin/importer
 go build -o sylveExporter ./plugin/exporter
 go build -o sylveInventory ./plugin/inventory
-plakar pkg create ./manifest.yaml v0.1.5
-plakar pkg add -allow-unsigned ./sylve_v0.1.5_<os>_<arch>.ptar
+plakar pkg create ./manifest.yaml v0.1.7
+plakar pkg add -allow-unsigned ./sylve_v0.1.7_<os>_<arch>.ptar
 ```
 
 ## Usage
@@ -87,6 +87,7 @@ different pools is listed as separate entries with distinct URNs.
 | `guest` | backup | Guest id (jail, VM or container) |
 | `kind` | no | `auto`, `jail`, `vm`, or `container`; default `auto` |
 | `pool` | no | ZFS pool when an id is ambiguous or explicit |
+| `format` | no | For jails/containers: `files` (browseable hierarchy, default) or `dataset` (`zfs send` stream) |
 | `target` | restore | Destination dataset instead of the recorded dataset |
 | `force_restore` | restore | Destroy and replace an existing target dataset |
 | `ssh_retry_count` | no | SSH connection retries, default `3` |
@@ -103,6 +104,13 @@ different pools is listed as separate entries with distinct URNs.
 
 - Full `zfs send -R` streams are stored; cross-snapshot deduplication is not
   guaranteed.
+- Jails and containers default to `format=files`: Plakar stores the file
+  hierarchy individually, so files can be browsed and restored one by one and
+  content deduplication applies. `format=dataset` keeps the `zfs send -R`
+  stream layout instead.
+- VM backups create a recursive native ZFS snapshot and keep it on the host,
+  storing only a small manifest in Plakar (`mode=snapshot-only`); no VM data
+  stream is deduplicated.
 - The exporter buffers `dataset.zfs` until `manifest.json` is read, so
   restore does not depend on record order.
 
